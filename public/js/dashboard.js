@@ -3,8 +3,13 @@
 
 document.addEventListener("DOMContentLoaded", async function () {
 
+  // Log Out: forget who is logged in (the link then opens index.html)
+  document.getElementById("logout").addEventListener("click", function () {
+    localStorage.removeItem("foodbridgeCurrentUser");
+  });
+
   const tableBody = document.getElementById("donation-rows");
-  const currentUser = JSON.parse(sessionStorage.getItem("foodbridgeCurrentUser"));
+  const currentUser = JSON.parse(localStorage.getItem("foodbridgeCurrentUser"));
 
   // Makes one table cell. textContent shows the text as plain text only,
   // so nothing typed into the form can ever run as code (XSS-safe).

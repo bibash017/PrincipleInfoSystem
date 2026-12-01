@@ -3,6 +3,11 @@
 
 document.addEventListener("DOMContentLoaded", async function () {
 
+  // Log Out: forget who is logged in (the link then opens index.html)
+  document.getElementById("logout").addEventListener("click", function () {
+    localStorage.removeItem("foodbridgeCurrentUser");
+  });
+
   const listingArea = document.getElementById("new-listings");
 
   try {

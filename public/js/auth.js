@@ -1,6 +1,6 @@
 // auth.js - used by signup.html and login.html
 // Sends the form to server.js, which saves / checks the account in the SQL database.
-// The logged-in user is remembered in sessionStorage (cleared when the tab is closed).
+// The logged-in user is remembered in localStorage (stays saved until you click Log Out).
 
 document.addEventListener("DOMContentLoaded", function () {
 
@@ -11,13 +11,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // Remembers who is logged in, then opens the right page for their role
   function startSession(user) {
-    sessionStorage.setItem("foodbridgeCurrentUser", JSON.stringify(user));
+    localStorage.setItem("foodbridgeCurrentUser", JSON.stringify(user));
 
     if (user.role === "donor") {
       window.location.href = "donor-dashboard.html";
     } else {
       window.location.href = "find-food.html";
     }
+  }
+
+  // Already logged in on this browser? Skip the form and go straight in.
+  const savedUser = JSON.parse(localStorage.getItem("foodbridgeCurrentUser"));
+  if (savedUser) {
+    startSession(savedUser);
   }
 
   // Sends data to the server and handles the answer.

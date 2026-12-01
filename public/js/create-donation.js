@@ -3,13 +3,18 @@
 
 document.addEventListener("DOMContentLoaded", function () {
 
+  // Log Out: forget who is logged in (the link then opens index.html)
+  document.getElementById("logout").addEventListener("click", function () {
+    localStorage.removeItem("foodbridgeCurrentUser");
+  });
+
   const donationForm = document.getElementById("donation-form");
 
   donationForm.addEventListener("submit", async function (event) {
     event.preventDefault();          // stop the page from reloading
 
     // who is logged in (saved by auth.js when they logged in or signed up)
-    const currentUser = JSON.parse(sessionStorage.getItem("foodbridgeCurrentUser"));
+    const currentUser = JSON.parse(localStorage.getItem("foodbridgeCurrentUser"));
 
     if (!currentUser) {
       alert("Please log in first.");
