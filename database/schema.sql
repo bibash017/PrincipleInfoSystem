@@ -1,5 +1,8 @@
+-- FoodBridge database (SQLite)
+-- server.js runs this file every time it starts.
+-- "IF NOT EXISTS" means each table is only created the first time.
 
--- One row for every account (signup.html)
+-- One row for every account
 CREATE TABLE IF NOT EXISTS users (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,   -- 1, 2, 3 ... given automatically
   role          TEXT NOT NULL,                       -- donor, recipient or volunteer
@@ -10,17 +13,15 @@ CREATE TABLE IF NOT EXISTS users (
   created_at    TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
--- One row for every food donation (create-donation.html)
+-- One row for every food donation
 CREATE TABLE IF NOT EXISTS donations (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
-  donor_id       INTEGER NOT NULL,                   -- which user posted it
+  donor_id       INTEGER NOT NULL,                   
   food_item      TEXT NOT NULL,
   quantity       TEXT NOT NULL,
-  pickup_by      TEXT NOT NULL,                      -- e.g. 2026-11-24T16:00
+  pickup_by      TEXT NOT NULL,                      
   pickup_address TEXT NOT NULL,
-  status         TEXT DEFAULT 'Available',           -- Available, Claimed, Picked up, Completed, Expired
+  status         TEXT DEFAULT 'Available',
   created_at     TEXT DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (donor_id) REFERENCES users(id)        -- links each donation to a user
+  FOREIGN KEY (donor_id) REFERENCES users(id)        
 );
-
-

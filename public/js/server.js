@@ -1,36 +1,56 @@
-// server.js - a small web server for FoodBridge
-// It does two jobs:
-//   1. Sends our pages (HTML, CSS, JS, images) from the "public" folder to the browser
-//   2. Saves new accounts in the database and checks log ins
+// server.js - FoodBridge web server + database
 //
-// Start it with:   node server.js
-// Then open:       http://localhost:3000
+//   1. Sends our pages (HTML, CSS, JS, images) from the "public" folder
+//   2. Answers 4 requests from our JavaScript and saves/reads the SQL database:
+//        POST /api/signup      create an account
+//        POST /api/login       check email + password
+//        POST /api/donations   save a new donation
+//        GET  /api/donations   list all donations
 //
-// Everything here is built into Node.js, so there is nothing to install.
+// 
+// Everything here is built into Node.js (version 22.13 or newer), so there is nothing to install.
 
 const http = require("http");                     // makes the web server
 const fs = require("fs");                         // reads files
 const path = require("path");                     // joins folder and file names
 const crypto = require("crypto");                 // scrambles (hashes) passwords
-const { DatabaseSync } = require("node:sqlite");  // SQL database (Node 22.13 or newer)
+const { DatabaseSync } = require("node:sqlite");  // the SQL database
 
 const PORT = 3000;
 const PUBLIC_FOLDER = path.join(__dirname, "public");
-
-// The same email pattern as js/auth.js. We check again here because
-// anyone can skip the JavaScript in their browser.
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const allowedRoles = ["donor", "recipient", "volunteer"];
 
 
-// ---------- 1. Database ----------
-// Opens database/foodbridge.db (creates the file the first time)
-// and runs schema.sql to make sure the users table exists.
+// 1. Open the database and create the tables 
 const database = new DatabaseSync(path.join(__dirname, "database", "foodbridge.db"));
 database.exec(fs.readFileSync(path.join(__dirname, "database", "schema.sql"), "utf8"));
 
 
-// ---------- 2. Small helpers ----------
+//  2. Helpers 
+
+// Sends an answer to our JavaScript as JSON (text the browser turns back into an object)
+function sendJSON(response, statusCode, data) {
+  response.writeHead(statusCode, { "Content-Type": "application/json" });
+  response.end(JSON.stringify(data));
+}
+
+// The data from fetch() arrives in small pieces ("chunks"). We join them,
+// then JSON.parse turns the text into an object.
+function readJSON(request, whenFinished) {
+  let bodyText = "";
+  request.on("data", function (chunk) {
+    bodyText += chunk;
+  });
+  request.on("end", function () {
+    let data = {};
+    try {
+      data = JSON.parse(bodyText);
+    } catch (error) {
+      data = {};                                  // not valid JSON: treat it as empty
+    }
+    whenFinished(data);
+  });
+}
 
 // Tells the browser what kind of file it is receiving
 const fileTypes = {
@@ -42,16 +62,16 @@ const fileTypes = {
   ".jpeg": "image/jpeg"
 };
 
-// Sends a file from the public folder, or "Page not found"
+// Sends a page, picture, CSS or JS file from the public folder
 function sendFile(response, urlPath) {
   let filePath = path.join(PUBLIC_FOLDER, urlPath);
   if (urlPath === "/") {
     filePath = path.join(PUBLIC_FOLDER, "index.html");
   }
 
-  // Security: never send files from outside the public folder (e.g. /../server.js)
+  // Security: never send files from outside the public folder
   if (!filePath.startsWith(PUBLIC_FOLDER)) {
-    response.writeHead(404, { "Content-Type": "text/plain" });
+    response.writeHead(404);
     response.end("Page not found");
   } else {
     fs.readFile(filePath, function (error, fileData) {
@@ -66,90 +86,86 @@ function sendFile(response, urlPath) {
   }
 }
 
-// Sends the browser to another page
-function goTo(response, address) {
-  response.writeHead(303, { Location: address });
-  response.end();
-}
-
-// Sends each role to its own page after sign up / log in
-function goToHomeFor(response, role) {
-  if (role === "donor") {
-    goTo(response, "/donor-dashboard.html");
-  } else {
-    goTo(response, "/find-food.html");
-  }
-}
-
-// A form arrives in small pieces ("chunks"). We join them together,
-// then URLSearchParams turns "email=a%40b.com&password=123" into values we can read.
-function readForm(request, whenFinished) {
-  let formText = "";
-  request.on("data", function (chunk) {
-    formText += chunk;
-  });
-  request.on("end", function () {
-    whenFinished(new URLSearchParams(formText));
-  });
-}
-
 
 // ---------- 3. The server ----------
 const server = http.createServer(function (request, response) {
-
-  // decodeURIComponent turns "Food%20Bridge-logo.png" back into "Food Bridge-logo.png".
-  // split("?")[0] removes anything after "?", like ?error=wrong
   const urlPath = decodeURIComponent(request.url.split("?")[0]);
 
-  // --- Sign up form was sent ---
-  if (request.method === "POST" && urlPath === "/signup") {
-    readForm(request, function (form) {
-      const role = form.get("role");
-      const fullName = (form.get("fullName") || "").trim();
-      const orgName = (form.get("orgName") || "").trim();
-      const email = (form.get("email") || "").trim().toLowerCase();
-      const password = form.get("password") || "";
+  // --- SIGN UP ---
+  if (request.method === "POST" && urlPath === "/api/signup") {
+    readJSON(request, function (data) {
+      const email = String(data.email || "").trim().toLowerCase();
+      const roles = ["donor", "recipient", "volunteer"];
 
-      // sha256 turns the password into a long code. The same password always gives the same code,
-      // so we can compare codes at log in without ever saving the real password.
-      const passwordHash = crypto.createHash("sha256").update(password).digest("hex");
-
-      // The ? marks are filled in safely by the database, so typed text can never
-      // change the SQL command itself (this stops "SQL injection").
+      // The ? marks are filled in safely by the database (stops SQL injection)
       const existingUser = database.prepare("SELECT id FROM users WHERE email = ?").get(email);
 
-      if (!allowedRoles.includes(role) || fullName === "" || orgName === "" || !emailPattern.test(email) || password === "") {
-        goTo(response, "/signup.html?error=invalid");
+      if (!roles.includes(data.role) || !data.fullName || !data.orgName || !emailPattern.test(email) || !data.password) {
+        sendJSON(response, 400, { error: "Please fill in every field with a valid email." });
       } else if (existingUser) {
-        goTo(response, "/signup.html?error=exists");
+        sendJSON(response, 409, { error: "An account with this email already exists. Please log in." });
+      } else {
+        // Password hashing: a random "salt" is mixed with the password, then scrypt scrambles it.
+        // We save "salt:scrambledPassword". The real password is never saved.
+        const salt = crypto.randomBytes(16).toString("hex");
+        const passwordHash = salt + ":" + crypto.scryptSync(String(data.password), salt, 64).toString("hex");
+
+        const result = database
+          .prepare("INSERT INTO users (role, full_name, org_name, email, password_hash) VALUES (?, ?, ?, ?, ?)")
+          .run(data.role, String(data.fullName).trim(), String(data.orgName).trim(), email, passwordHash);
+
+        sendJSON(response, 201, {
+          user: { id: Number(result.lastInsertRowid), role: data.role, fullName: data.fullName, orgName: data.orgName, email: email }
+        });
+      }
+    });
+
+  // --- LOG IN ---
+  } else if (request.method === "POST" && urlPath === "/api/login") {
+    readJSON(request, function (data) {
+      const email = String(data.email || "").trim().toLowerCase();
+      const user = database.prepare("SELECT * FROM users WHERE email = ?").get(email);
+
+      // Scramble the typed password with the SAME salt, then compare it with the saved one
+      let passwordMatches = false;
+      if (user) {
+        const salt = user.password_hash.split(":")[0];
+        const typedHash = salt + ":" + crypto.scryptSync(String(data.password || ""), salt, 64).toString("hex");
+        passwordMatches = typedHash === user.password_hash;
+      }
+
+      if (passwordMatches) {
+        sendJSON(response, 200, {
+          user: { id: user.id, role: user.role, fullName: user.full_name, orgName: user.org_name, email: user.email }
+        });
+      } else {
+        sendJSON(response, 401, { error: "Email or password is incorrect." });
+      }
+    });
+
+  // --- SAVE A NEW DONATION ---
+  } else if (request.method === "POST" && urlPath === "/api/donations") {
+    readJSON(request, function (data) {
+      if (!data.donorId || !data.foodItem || !data.quantity || !data.pickupBy || !data.address) {
+        sendJSON(response, 400, { error: "Please fill in every field." });
       } else {
         database
-          .prepare("INSERT INTO users (role, full_name, org_name, email, password_hash) VALUES (?, ?, ?, ?, ?)")
-          .run(role, fullName, orgName, email, passwordHash);
-        goToHomeFor(response, role);
+          .prepare("INSERT INTO donations (donor_id, food_item, quantity, pickup_by, pickup_address) VALUES (?, ?, ?, ?, ?)")
+          .run(Number(data.donorId), String(data.foodItem).trim(), String(data.quantity).trim(), String(data.pickupBy), String(data.address).trim());
+        sendJSON(response, 201, { message: "Donation saved" });
       }
     });
 
-  // --- Log in form was sent ---
-  } else if (request.method === "POST" && urlPath === "/login") {
-    readForm(request, function (form) {
-      const email = (form.get("email") || "").trim().toLowerCase();
-      const passwordHash = crypto.createHash("sha256").update(form.get("password") || "").digest("hex");
+  // --- LIST ALL DONATIONS (newest first), with the donor's organization name ---
+  } else if (request.method === "GET" && urlPath === "/api/donations") {
+    const donations = database.prepare(
+      "SELECT donations.*, users.org_name FROM donations " +
+      "JOIN users ON donations.donor_id = users.id " +
+      "ORDER BY donations.id DESC"
+    ).all();
+    sendJSON(response, 200, donations);
 
-      // Find the account where both the email and the scrambled password match.
-      // The role comes from the database, so the user never has to choose it here.
-      const user = database
-        .prepare("SELECT role FROM users WHERE email = ? AND password_hash = ?")
-        .get(email, passwordHash);
-
-      if (user) {
-        goToHomeFor(response, user.role);
-      } else {
-        goTo(response, "/login.html?error=wrong");
-      }
-    });
-
-  // --- Anything else: send the page or file that was asked for ---
+  // --- anything else: a page or file ---
   } else {
     sendFile(response, urlPath);
   }

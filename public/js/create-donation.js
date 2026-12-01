@@ -1,36 +1,40 @@
-// create-donation.js - saves a new donation, then goes back to the dashboard.
-// Donations are kept in sessionStorage as an array of objects.
+// create-donation.js - sends a new donation to server.js, which saves it in the
+// SQL database, then goes back to the dashboard.
 
 document.addEventListener("DOMContentLoaded", function () {
 
   const donationForm = document.getElementById("donation-form");
 
-  donationForm.addEventListener("submit", function (event) {
+  donationForm.addEventListener("submit", async function (event) {
     event.preventDefault();          // stop the page from reloading
 
-    // who is logged in (saved by auth.js). If nobody is, we use a placeholder name.
+    // who is logged in (saved by auth.js when they logged in or signed up)
     const currentUser = JSON.parse(sessionStorage.getItem("foodbridgeCurrentUser"));
-    let donorName = "Your organization";
-    if (currentUser) {
-      donorName = currentUser.orgName;
+
+    if (!currentUser) {
+      alert("Please log in first.");
+      window.location.href = "login.html";
+    } else {
+      // one donation = one object
+      const newDonation = {
+        donorId: currentUser.id,                                     // links it to this user
+        foodItem: document.getElementById("food-item").value.trim(),
+        quantity: document.getElementById("quantity").value.trim(),
+        pickupBy: document.getElementById("pickup-by").value,        // e.g. "2026-11-24T16:00"
+        address: document.getElementById("address").value.trim()
+      };
+
+      try {
+        await fetch("/api/donations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(newDonation)
+        });
+        window.location.href = "donor-dashboard.html";
+      } catch (error) {
+        alert("Can't reach the server. Is node server.js running?");
+      }
     }
-
-    // one donation = one object
-    const newDonation = {
-      foodItem: document.getElementById("food-item").value.trim(),
-      quantity: document.getElementById("quantity").value.trim(),
-      pickupBy: document.getElementById("pickup-by").value,      
-      address: document.getElementById("address").value.trim(),
-      donorName: donorName,
-      status: "Available"
-    };
-
-    // load the list, add the new donation, save the list again
-    const donations = JSON.parse(sessionStorage.getItem("foodbridgeDonations")) || [];
-    donations.push(newDonation);
-    sessionStorage.setItem("foodbridgeDonations", JSON.stringify(donations));
-
-    window.location.href = "donor-dashboard.html";
   });
 
 });

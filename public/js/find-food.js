@@ -1,34 +1,40 @@
-// find-food.js - shows the saved donations as cards above the example cards
+// find-food.js - gets the donations from the database (through server.js)
+// and shows the available ones as cards above the example cards
 
-document.addEventListener("DOMContentLoaded", function () {
+document.addEventListener("DOMContentLoaded", async function () {
 
   const listingArea = document.getElementById("new-listings");
-  const donations = JSON.parse(sessionStorage.getItem("foodbridgeDonations")) || [];
 
-  // only show donations that are still available
-  const availableDonations = donations.filter(donation => donation.status === "Available");
+  try {
+    const response = await fetch("/api/donations");        // ask the server for all donations
+    const allDonations = await response.json();            // text -> array of objects
 
-  availableDonations.forEach(function (donation) {
-    // <article class="listing"> ... </article>, the same as the example cards
-    const card = document.createElement("article");
-    card.className = "listing";
+    // only show donations that are still available
+    const availableDonations = allDonations.filter(donation => donation.status === "Available");
 
-    const title = document.createElement("h3");
-    title.textContent = donation.foodItem;           // textContent = plain text only (XSS-safe)
+    availableDonations.forEach(function (donation) {
+      // <article class="listing"> ... </article>, the same as the example cards
+      const card = document.createElement("article");
+      card.className = "listing";
 
-    const place = document.createElement("p");
-    place.textContent = donation.donorName + " · " + donation.address;
+      const title = document.createElement("h3");
+      title.textContent = donation.food_item;            // textContent = plain text only (XSS-safe)
 
-    const details = document.createElement("p");
-    const pickupTime = new Date(donation.pickupBy).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-    details.textContent = donation.quantity + " available · Pickup by " + pickupTime;
+      const place = document.createElement("p");
+      place.textContent = donation.org_name + " · " + donation.pickup_address;
 
-    card.appendChild(title);
-    card.appendChild(place);
-    card.appendChild(details);
+      const details = document.createElement("p");
+      const pickupTime = new Date(donation.pickup_by).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      details.textContent = donation.quantity + " available · Pickup by " + pickupTime;
 
-    // newest first
-    listingArea.prepend(card);
-  });
+      card.appendChild(title);
+      card.appendChild(place);
+      card.appendChild(details);
+
+      listingArea.appendChild(card);                      // already newest first
+    });
+  } catch (error) {
+    console.log("Can't reach the server. Is node server.js running?");
+  }
 
 });
